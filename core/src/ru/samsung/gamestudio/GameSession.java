@@ -7,12 +7,17 @@ import java.util.ArrayList;
 
 public class GameSession {
 
+    private static final int SUPER_BOSS_SCORE_STEP = 5000;
+
     public GameState state;
     long nextTrashSpawnTime;
     long sessionStartTime;
     long pauseStartTime;
     private int score;
+    private int nextSuperBossScore;
+    private int destructionScore;
     int destructedTrashNumber;
+    private final GameDifficulty difficulty = new GameDifficulty();
 
     public GameSession() {
     }
@@ -20,10 +25,12 @@ public class GameSession {
     public void startGame() {
         state = GameState.PLAYING;
         score = 0;
+        destructionScore = 0;
         destructedTrashNumber = 0;
         sessionStartTime = TimeUtils.millis();
-        nextTrashSpawnTime = sessionStartTime + (long) (GameSettings.STARTING_TRASH_APPEARANCE_COOL_DOWN
-                * getTrashPeriodCoolDown());
+        difficulty.update(score);
+        nextTrashSpawnTime = sessionStartTime + difficulty.getTrashSpawnCooldown();
+        nextSuperBossScore = SUPER_BOSS_SCORE_STEP;
     }
 
     public void pauseGame() {
@@ -51,12 +58,14 @@ public class GameSession {
         MemoryManager.saveTableOfRecords(recordsTable);
     }
 
-    public void destructionRegistration() {
+    public void destructionRegistration(int reward) {
         destructedTrashNumber += 1;
+        destructionScore += reward;
     }
 
     public void updateScore() {
-        score = (int) (TimeUtils.millis() - sessionStartTime) / 100 + destructedTrashNumber * 100;
+        score = (int) ((TimeUtils.millis() - sessionStartTime) / 500) + destructionScore;
+        difficulty.update(score);
     }
 
     public int getScore() {
@@ -65,14 +74,23 @@ public class GameSession {
 
     public boolean shouldSpawnTrash() {
         if (nextTrashSpawnTime <= TimeUtils.millis()) {
-            nextTrashSpawnTime = TimeUtils.millis() + (long) (GameSettings.STARTING_TRASH_APPEARANCE_COOL_DOWN
-                    * getTrashPeriodCoolDown());
+            nextTrashSpawnTime = TimeUtils.millis() + difficulty.getTrashSpawnCooldown();
             return true;
         }
         return false;
     }
 
-    private float getTrashPeriodCoolDown() {
-        return (float) Math.exp(-0.001 * (TimeUtils.millis() - sessionStartTime + 1) / 1000);
+    public GameDifficulty getDifficulty() {
+        return difficulty;
+    }
+
+    public boolean shouldSpawnSuperBoss() {
+        if (score >= nextSuperBossScore) {
+            while (score >= nextSuperBossScore) {
+                nextSuperBossScore += SUPER_BOSS_SCORE_STEP;
+            }
+            return true;
+        }
+        return false;
     }
 }
